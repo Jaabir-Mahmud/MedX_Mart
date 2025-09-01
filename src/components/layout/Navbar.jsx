@@ -9,6 +9,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useCartStore } from '@/stores/cartStore';
 import { medicines } from '@/data/mockData';
+import { useToast } from '@/hooks/use-toast';
+import { 
+  signInWithEmail, 
+  signUpWithEmail, 
+  signInWithGoogle, 
+  signOutUser, 
+  onAuthStateChange,
+  resetPassword
+} from '@/services/authService';
 import { 
   Heart, 
   Menu, 
@@ -19,11 +28,16 @@ import {
   Clock,
   LogIn,
   UserPlus,
-  ChevronDown
+  ChevronDown,
+  Chrome,
+  LogOut,
+  Settings,
+  Mail
 } from 'lucide-react';
 
 export function Navbar() {
   const navigate = useNavigate();
+  const { toast } = useToast();
   const { toggleCart, getTotalItems } = useCartStore();
   const [currentTime, setCurrentTime] = useState(new Date());
   const [searchQuery, setSearchQuery] = useState('');
@@ -31,6 +45,14 @@ export function Navbar() {
   const [selectedLanguage, setSelectedLanguage] = useState('EN');
   const [isAuthOpen, setIsAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState('login'); // 'login' or 'signup'
+  const [user, setUser] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [formData, setFormData] = useState({
+    email: '',
+    password: '',
+    confirmPassword: '',
+    displayName: ''
+  });
   const totalItems = getTotalItems();
 
   useEffect(() => {
@@ -38,6 +60,14 @@ export function Navbar() {
       setCurrentTime(new Date());
     }, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Listen for authentication state changes
+  useEffect(() => {
+    const unsubscribe = onAuthStateChange((user) => {
+      setUser(user);
+    });
+    return () => unsubscribe();
   }, []);
 
   const filteredMedicines = medicines.filter(medicine =>
@@ -67,11 +97,139 @@ export function Navbar() {
     console.log('Language changed to:', languageCode);
   };
 
-  const handleAuthSubmit = (e) => {
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleAuthSubmit = async (e) => {
     e.preventDefault();
-    // Here you would typically handle authentication
-    console.log('Auth submitted:', authMode);
-    setIsAuthOpen(false);
+    setIsLoading(true);
+
+    try {
+      let result;
+
+      if (authMode === 'login') {
+        result = await signInWithEmail(formData.email, formData.password);
+      } else {
+        // Validate passwords match for signup
+        if (formData.password !== formData.confirmPassword) {
+          toast({
+            title: "Error",
+            description: "Passwords don't match",
+            variant: "destructive"
+          });
+          setIsLoading(false);
+          return;
+        }
+        result = await signUpWithEmail(formData.email, formData.password, formData.displayName);
+      }
+
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: result.message
+        });
+        setIsAuthOpen(false);
+        setFormData({ email: '', password: '', confirmPassword: '', displayName: '' });
+      } else {
+        toast({
+          title: "Error",
+          description: result.message,
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "An unexpected error occurred",
+        variant: "destructive"
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsLoading(true);
+    try {
+      const result = await signInWithGoogle();
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: result.message
+        });
+        setIsAuthOpen(false);
+      } else {
+        toast({
+          title: "Error",
+          description: result.message,
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to sign in with Google",
+        variant: "destructive"
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      const result = await signOutUser();
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: result.message
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to sign out",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    if (!formData.email) {
+      toast({
+        title: "Error",
+        description: "Please enter your email address first",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    try {
+      const result = await resetPassword(formData.email);
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: result.message
+        });
+      } else {
+        toast({
+          title: "Error",
+          description: result.message,
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to send reset email",
+        variant: "destructive"
+      });
+    }
   };
 
   return (
@@ -241,12 +399,50 @@ export function Navbar() {
             </Button>
 
             {/* User Profile / Auth */}
-            <Dialog open={isAuthOpen} onOpenChange={setIsAuthOpen}>
-              <DialogTrigger asChild>
-                <Button variant="ghost" size="sm" className="hover:bg-accent">
-                  <User className="w-4 h-4" />
-                </Button>
-              </DialogTrigger>
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="hover:bg-accent flex items-center space-x-2">
+                    {user.photoURL ? (
+                      <img 
+                        src={user.photoURL} 
+                        alt={user.displayName || 'User'} 
+                        className="w-5 h-5 rounded-full"
+                      />
+                    ) : (
+                      <User className="w-4 h-4" />
+                    )}
+                    <span className="hidden sm:inline text-sm">
+                      {user.displayName || 'User'}
+                    </span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem className="font-medium">
+                    <User className="w-4 h-4 mr-2" />
+                    {user.displayName || 'User Profile'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <Mail className="w-4 h-4 mr-2" />
+                    {user.email}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem>
+                    <Settings className="w-4 h-4 mr-2" />
+                    Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleSignOut}>
+                    <LogOut className="w-4 h-4 mr-2" />
+                    Sign Out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Dialog open={isAuthOpen} onOpenChange={setIsAuthOpen}>
+                <DialogTrigger asChild>
+                  <Button variant="ghost" size="sm" className="hover:bg-accent">
+                    <User className="w-4 h-4" />
+                  </Button>
+                </DialogTrigger>
               <DialogContent className="sm:max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700">
                 <DialogHeader className="space-y-3">
                   <DialogTitle className="text-left text-xl font-semibold text-gray-900 dark:text-gray-100">
@@ -261,16 +457,35 @@ export function Navbar() {
                 </DialogHeader>
                 <form onSubmit={handleAuthSubmit} className="space-y-6">
                   <div className="space-y-4">
+                    {authMode === 'signup' && (
+                      <div className="space-y-2">
+                        <Label htmlFor="displayName" className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                          Full Name
+                        </Label>
+                        <Input 
+                          id="displayName" 
+                          name="displayName"
+                          type="text" 
+                          placeholder="Enter your full name" 
+                          value={formData.displayName}
+                          onChange={handleInputChange}
+                          className="h-11 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
+                        />
+                      </div>
+                    )}
                     <div className="space-y-2">
                       <Label htmlFor="email" className="text-sm font-medium text-gray-700 dark:text-gray-300">
                         Email Address
                       </Label>
                       <Input 
                         id="email" 
+                        name="email"
                         type="email" 
                         placeholder="Enter your email address" 
                         required 
-                        className="h-12 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
+                        value={formData.email}
+                        onChange={handleInputChange}
+                        className="h-11 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
                       />
                     </div>
                     <div className="space-y-2">
@@ -279,10 +494,13 @@ export function Navbar() {
                       </Label>
                       <Input 
                         id="password" 
+                        name="password"
                         type="password" 
                         placeholder="Enter your password" 
                         required 
-                        className="h-12 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
+                        value={formData.password}
+                        onChange={handleInputChange}
+                        className="h-11 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
                       />
                     </div>
                     {authMode === 'signup' && (
@@ -292,18 +510,30 @@ export function Navbar() {
                         </Label>
                         <Input 
                           id="confirmPassword" 
+                          name="confirmPassword"
                           type="password" 
                           placeholder="Confirm your password" 
                           required 
-                          className="h-12 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
+                          value={formData.confirmPassword}
+                          onChange={handleInputChange}
+                          className="h-11 border-gray-300 dark:border-gray-600 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:border-blue-500 dark:focus:border-blue-400"
                         />
                       </div>
                     )}
                   </div>
                   
                   <div className="space-y-4">
-                    <Button type="submit" className="w-full h-12 medical-gradient text-white font-semibold text-base hover:opacity-90 transition-opacity">
-                      {authMode === 'login' ? (
+                    <Button 
+                      type="submit" 
+                      disabled={isLoading}
+                      className="w-full h-11 medical-gradient text-white font-semibold text-base hover:opacity-90 transition-opacity disabled:opacity-50"
+                    >
+                      {isLoading ? (
+                        <div className="flex items-center space-x-2">
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                          <span>Please wait...</span>
+                        </div>
+                      ) : authMode === 'login' ? (
                         <>
                           <LogIn className="w-5 h-5 mr-2" />
                           Sign In to Account
@@ -328,8 +558,31 @@ export function Navbar() {
                     <Button
                       type="button"
                       variant="outline"
-                      className="w-full h-12 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-medium"
-                      onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')}
+                      disabled={isLoading}
+                      onClick={handleGoogleSignIn}
+                      className="w-full h-11 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-medium disabled:opacity-50"
+                    >
+                      <Chrome className="w-5 h-5 mr-2 text-blue-500" />
+                      Continue with Google
+                    </Button>
+                    
+                    <div className="relative">
+                      <div className="absolute inset-0 flex items-center">
+                        <span className="w-full border-t border-gray-300 dark:border-gray-600" />
+                      </div>
+                      <div className="relative flex justify-center text-xs uppercase">
+                        <span className="bg-white dark:bg-gray-900 px-3 text-gray-500 dark:text-gray-400 font-medium">or</span>
+                      </div>
+                    </div>
+                    
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full h-11 border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 font-medium"
+                      onClick={() => {
+                        setAuthMode(authMode === 'login' ? 'signup' : 'login');
+                        setFormData({ email: '', password: '', confirmPassword: '', displayName: '' });
+                      }}
                     >
                       {authMode === 'login' 
                         ? "Create new account instead" 
@@ -343,6 +596,7 @@ export function Navbar() {
                       <Button
                         type="button"
                         variant="link"
+                        onClick={handleForgotPassword}
                         className="text-sm text-blue-600 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
                       >
                         Forgot your password?
@@ -352,6 +606,7 @@ export function Navbar() {
                 </form>
               </DialogContent>
             </Dialog>
+            )}
 
             {/* Mobile Menu */}
             <Sheet>
