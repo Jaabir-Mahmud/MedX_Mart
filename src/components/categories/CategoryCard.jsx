@@ -1,3 +1,4 @@
+import React, { useMemo } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Scene3D } from '@/components/3d/Scene3D';
@@ -30,9 +31,10 @@ const categoryColors = {
   'Mental Health': '#8B5CF6',
 };
 
-export function CategoryCard({ category, index, onClick }) {
-  const IconComponent = categoryIcons[category.name] || Pill;
-  const iconColor = categoryColors[category.name] || '#3B82F6';
+function CategoryCardComponent({ category, index, onClick }) {
+  const IconComponent = useMemo(() => categoryIcons[category.name] || Pill, [category.name]);
+  const iconColor = useMemo(() => categoryColors[category.name] || '#3B82F6', [category.name]);
+  const availabilityPercentage = useMemo(() => Math.min((category.count / 25) * 100, 100), [category.count]);
 
   return (
     <motion.div
@@ -110,12 +112,12 @@ export function CategoryCard({ category, index, onClick }) {
                   className="h-full rounded-full"
                   style={{ backgroundColor: iconColor }}
                   initial={{ width: 0 }}
-                  animate={{ width: `${Math.min((category.count / 25) * 100, 100)}%` }}
+                  animate={{ width: `${availabilityPercentage}%` }}
                   transition={{ duration: 1, delay: index * 0.2 }}
                 />
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                Availability: {Math.min((category.count / 25) * 100, 100).toFixed(0)}%
+                Availability: {availabilityPercentage.toFixed(0)}%
               </p>
             </div>
           </div>
@@ -124,3 +126,6 @@ export function CategoryCard({ category, index, onClick }) {
     </motion.div>
   );
 }
+
+// Memoize the component to prevent unnecessary re-renders
+export const CategoryCard = React.memo(CategoryCardComponent);

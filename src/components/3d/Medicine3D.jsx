@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Box, Cylinder, Sphere } from '@react-three/drei';
 
-export function Medicine3D({ 
+function Medicine3DComponent({ 
   type = 'pill', 
   color = '#3B82F6', 
   autoRotate = true,
@@ -91,11 +91,16 @@ export function Medicine3D({
     }
   };
 
+  const memoizedMedicine = useMemo(() => renderMedicine(), [type, color, scale, hovered]);
+
   return (
     <>
-      {renderMedicine()}
+      {memoizedMedicine}
       <ambientLight intensity={0.6} />
       <directionalLight position={[10, 10, 5]} intensity={1} />
     </>
   );
 }
+
+// Memoize the component to prevent unnecessary re-renders
+export const Medicine3D = React.memo(Medicine3DComponent);

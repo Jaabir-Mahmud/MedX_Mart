@@ -1,9 +1,9 @@
-import { Suspense } from 'react';
+import React, { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { OrbitControls, Environment } from '@react-three/drei';
 import { Medicine3D } from './Medicine3D';
 
-export function Scene3D({ 
+function Scene3DComponent({ 
   children, 
   enableControls = true, 
   className = "w-full h-full",
@@ -31,3 +31,6 @@ export function Scene3D({
     </div>
   );
 }
+
+// Memoize the component to prevent unnecessary re-renders
+export const Scene3D = React.memo(Scene3DComponent);

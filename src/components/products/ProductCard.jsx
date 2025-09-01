@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,23 +10,25 @@ import { useCartStore } from '@/stores/cartStore';
 import { motion } from 'framer-motion';
 import { toast } from 'sonner';
 
-export function ProductCard({ medicine, index }) {
+function ProductCardComponent({ medicine, index }) {
   const [isHovered, setIsHovered] = useState(false);
   const { addItem } = useCartStore();
 
-  const handleAddToCart = () => {
+  const handleAddToCart = useCallback(() => {
     addItem(medicine);
     toast.success(`${medicine.name} added to cart!`);
-  };
+  }, [addItem, medicine]);
 
-  const discountedPrice = medicine.price * (1 - medicine.discountPct / 100);
+  const discountedPrice = useMemo(() => medicine.price * (1 - medicine.discountPct / 100), [medicine.price, medicine.discountPct]);
 
-  const getMedicineType = (name) => {
+  const getMedicineType = useCallback((name) => {
     if (name.toLowerCase().includes('vitamin')) return 'bottle';
     if (name.toLowerCase().includes('capsule') || name.toLowerCase().includes('omega')) return 'capsule';
     if (name.toLowerCase().includes('tablet')) return 'tablet';
     return 'pill';
-  };
+  }, []);
+
+  const medicineType = useMemo(() => getMedicineType(medicine.name), [medicine.name, getMedicineType]);
 
   return (
     <motion.div
@@ -54,7 +56,7 @@ export function ProductCard({ medicine, index }) {
                   cameraPosition={[0, 0, 4]}
                 >
                   <Medicine3D
-                    type={getMedicineType(medicine.name)}
+                    type={medicineType}
                     color="#3B82F6"
                     autoRotate={true}
                     scale={1.5}
@@ -103,7 +105,7 @@ export function ProductCard({ medicine, index }) {
                         cameraPosition={[0, 0, 5]}
                       >
                         <Medicine3D
-                          type={getMedicineType(medicine.name)}
+                          type={medicineType}
                           color="#3B82F6"
                           autoRotate={false}
                           scale={2}
@@ -204,3 +206,6 @@ export function ProductCard({ medicine, index }) {
     </motion.div>
   );
 }
+
+// Memoize the component to prevent unnecessary re-renders
+export const ProductCard = React.memo(ProductCardComponent);

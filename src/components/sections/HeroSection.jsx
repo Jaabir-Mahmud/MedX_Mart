@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ChevronLeft, ChevronRight, Star, ShoppingCart } from 'lucide-react';
@@ -9,36 +9,38 @@ import { useCartStore } from '@/stores/cartStore';
 import { motion, AnimatePresence } from 'framer-motion';
 import { toast } from 'sonner';
 
-export function HeroSection() {
+function HeroSectionComponent() {
   const [currentSlide, setCurrentSlide] = useState(0);
   const { addItem } = useCartStore();
   
-  const nextSlide = () => {
+  const nextSlide = useCallback(() => {
     setCurrentSlide((prev) => (prev + 1) % heroProducts.length);
-  };
+  }, []);
 
-  const prevSlide = () => {
+  const prevSlide = useCallback(() => {
     setCurrentSlide((prev) => (prev - 1 + heroProducts.length) % heroProducts.length);
-  };
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(nextSlide, 5000);
     return () => clearInterval(timer);
-  }, []);
+  }, [nextSlide]);
 
-  const currentProduct = heroProducts[currentSlide];
+  const currentProduct = useMemo(() => heroProducts[currentSlide], [currentSlide]);
 
-  const handleAddToCart = () => {
+  const handleAddToCart = useCallback(() => {
     addItem(currentProduct);
     toast.success(`${currentProduct.name} added to cart!`);
-  };
+  }, [addItem, currentProduct]);
 
-  const getMedicineType = (name) => {
+  const getMedicineType = useCallback((name) => {
     if (name.toLowerCase().includes('vitamin')) return 'bottle';
     if (name.toLowerCase().includes('capsule') || name.toLowerCase().includes('omega')) return 'capsule';
     if (name.toLowerCase().includes('tablet')) return 'tablet';
     return 'pill';
-  };
+  }, []);
+
+  const medicineType = useMemo(() => getMedicineType(currentProduct.name), [currentProduct.name, getMedicineType]);
 
   return (
     <section className="hero-gradient relative overflow-hidden">
@@ -157,7 +159,7 @@ export function HeroSection() {
                 cameraPosition={[0, 0, 6]}
               >
                 <Medicine3D
-                  type={getMedicineType(currentProduct.name)}
+                  type={medicineType}
                   color={currentSlide % 2 === 0 ? "#3B82F6" : "#10B981"}
                   autoRotate={true}
                   scale={2}
@@ -218,3 +220,6 @@ export function HeroSection() {
     </section>
   );
 }
+
+// Memoize the component to prevent unnecessary re-renders
+export const HeroSection = React.memo(HeroSectionComponent);
